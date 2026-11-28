@@ -7,6 +7,7 @@ on:
     inputs:
       family: { description: Family id, default: maddykenzy }
       mode: { type: choice, options: [sample, all], default: sample }
+      game: { type: choice, options: [itsy-big-show, itsy-say-watch], default: itsy-big-show }
 permissions:
   contents: read
 concurrency: voice-${{ inputs.family }}
@@ -17,6 +18,7 @@ jobs:
     env:
       FAMILY: ${{ inputs.family }}
       MODE: ${{ inputs.mode }}
+      GAME: ${{ inputs.game }}
       SITE_URL: ${{ secrets.SITE_URL }}
       INTERNAL_TOKEN: ${{ secrets.INTERNAL_TOKEN }}
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
