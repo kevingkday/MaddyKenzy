@@ -12,3 +12,7 @@ GH_REPO = "kevingkday/maddykenzy"
 binding = "DB"
 database_name = "maddykenzy-db"
 database_id = "e3175059-c499-44a7-b2e0-b3cd394bb77d"
+
+# Workers AI: speech-to-text for Say & Watch (/api/hear)
+[ai]
+binding = "AI"

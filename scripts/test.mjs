@@ -12,15 +12,16 @@ const html = fs.readFileSync(`${DIR}/index.html`, 'utf8');
 
 // 1. no new outside connections
 const hosts = [...html.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map(m => m[1].toLowerCase());
-const allowed = ['fonts.googleapis.com', 'fonts.gstatic.com', 'www.w3.org'];
+const allowed = ['fonts.googleapis.com', 'fonts.gstatic.com', 'www.w3.org'].concat(GAME === 'itsy-say-watch' ? ['i.ytimg.com', 'www.youtube.com', 'www.youtube-nocookie.com'] : []);
 const bad = hosts.filter(h => !allowed.includes(h));
 if (bad.length) fail('index.html talks to outside hosts: ' + [...new Set(bad)].join(', '));
 for (const w of ['XMLHttpRequest', 'WebSocket', 'sendBeacon', 'MediaRecorder', 'eval(', 'new Function']) if (html.includes(w)) fail('index.html uses ' + w);
 const fetches = [...html.matchAll(/fetch\(\s*['"`]([^'"`]+)/g)].map(m => m[1]).concat([...html.matchAll(/grown\('([^']+)'/g)].map(m => m[1]));
-if (fetches.some(f => !['/api/log', 'game.json', '/api/config?game=', '/api/children', '/api/status?game=', '/api/review', '/api/notes', '/api/apply', '/api/dismiss', '/api/undo', '/audio/${CFG.voice}/${k}.mp3', '/api/device/link', '/api/config?game=', '/api/children'].includes(f))) fail('unexpected fetch: ' + fetches.join(', '));
+if (fetches.some(f => !['/api/log', 'game.json', '/api/config?game=', '/api/children', '/api/status?game=', '/api/review', '/api/notes', '/api/apply', '/api/dismiss', '/api/undo', '/audio/${CFG.voice}/${k}.mp3', '/api/device/link', '/api/config?game=', '/api/children', '/api/hear?game='].includes(f))) fail('unexpected fetch: ' + fetches.join(', '));
 const MUST = {
   'itsy-big-show': ['data-hold="home"', 'openGrown', 'timerMin', 'holdify'],
-  'itsy-sleepy-kart': ['id="leave"', "location.href='/'", 'id="stick"', 'track(']
+  'itsy-sleepy-kart': ['id="leave"', "location.href='/'", 'id="stick"', 'track('],
+  'itsy-say-watch': ['data-hold="home"', 'data-hold="stop"', 'watch_seconds', 'track(', 'holdify', 'pointer-events:none']
 };
 for (const must of MUST[GAME] || []) if (!html.includes(must)) fail('safety feature removed: ' + must);
 if (!html.includes(`/*CFG*/${JSON.stringify(cfg)}/*END*/`)) fail(`built-in config out of sync; run node scripts/sync-cfg.mjs ${GAME}`);
@@ -65,8 +66,33 @@ async function kartChecks() {
     await page.close();
   }
 }
+// Say & Watch: starts listening, shows the family's videos (not tappable), a spoken word picks and plays a video
+async function sayChecks() {
+  const vids = cfg.videos.length ? cfg.videos : [{ id: 'aaaaaaaaaaa', title: 'Spider song', words: ['spider'] }, { id: 'bbbbbbbbbbb', title: 'Bus song', words: ['bus'] }, { id: 'ccccccccccc', title: 'Intro', words: ['netflix'] }];
+  for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+    const page = await browser.newPage({ viewport: vp, hasTouch: true });
+    page.on('pageerror', e => errors.push(`${vp.width}: ${e.message}`));
+    await page.route(/fonts\.(googleapis|gstatic)\.com|ytimg\.com|youtube(-nocookie)?\.com/, r => r.abort());
+    await page.goto(url); await page.waitForTimeout(800);
+    await page.evaluate(([c, v]) => window.__itsy.setCfg({ ...c, videos: v }), [cfg, vids]);
+    await page.click('#go', { force: true }); await page.waitForTimeout(1500);
+    if (!(await page.isVisible('#ask'))) fail('asking screen did not appear');
+    const n = await page.$$eval('#grid .vid', t => t.length);
+    if (n !== Math.min(12, vids.length)) fail(`expected ${Math.min(12, vids.length)} video pictures, got ${n}`);
+    if (await page.$$eval('#grid .vid', t => t.some(x => getComputedStyle(x).pointerEvents !== 'none'))) fail('video pictures must not be tappable');
+    for (const v of vids) for (const l of [1, 4]) { const m = await page.evaluate(([w, l]) => { const r = window.__itsy.match(w, l); return r.ok && r.best.id; }, [v.words[0], l]); if (m !== v.id) fail(`saying "${v.words[0]}" at level ${l} did not pick its video`); }
+    if (await page.evaluate(() => window.__itsy.match('', 1).ok)) fail('silence picked a video');
+    await page.evaluate(w => window.__itsy.heard(w, 'test'), vids[0].words[0]);
+    await page.waitForTimeout(7000);
+    const q = await page.evaluate(() => window.__itsy.log.map(e => e.e + (e.via ? ':' + e.via : '')));
+    for (const e of ['session', 'ask', 'answer', 'round', 'open:voice']) if (!q.includes(e)) fail('play tracking missing event ' + e);
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2)) fail(`page wider than screen at ${vp.width}px`);
+    await page.close();
+  }
+}
 try {
   if (GAME === 'itsy-sleepy-kart') await kartChecks();
+  else if (GAME === 'itsy-say-watch') await sayChecks();
   else for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
     const page = await browser.newPage({ viewport: vp, hasTouch: true });
     page.on('pageerror', e => errors.push(`${vp.width}: ${e.message}`));

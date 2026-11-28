@@ -26,5 +26,18 @@
       "Touch",
       "Music"
     ]
+  },
+  {
+    "slug": "itsy-say-watch",
+    "title": "Say & Watch",
+    "description": "Their favourite videos, but they have to ask out loud. Any try at the word counts at first, and it gets a little pickier as they improve.",
+    "path": "games/itsy-say-watch/",
+    "icon": "games/itsy-say-watch/icon-192.png",
+    "accent": "#ef5d8f",
+    "tags": [
+      "Talking",
+      "Listening",
+      "Videos"
+    ]
   }
 ]

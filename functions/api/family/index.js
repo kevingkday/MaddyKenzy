@@ -6,9 +6,9 @@ import { json, sessionUser, randomToken, sha256 } from '../../../lib/server.js';
 import { familyKey, newDek, lockWithMaster, masterReady, enc, dec, b64 } from '../../../lib/crypto.js';
 import { STARTER_PLAYBOOK, STARTER_SYSTEM, starterPrompt, validate, callClaude } from '../../../lib/review.js';
 import itsyDefault from '../../../site/games/itsy-big-show/game.json';
-import kartDefault from '../../../site/games/itsy-sleepy-kart/game.json';
+import { AUTO_GAMES } from '../../../lib/games.js';
 // every family gets every game; Itsy's Big Show is tailored from the parent's notes at sign-up, the others start standard
-const MORE_GAMES = { 'itsy-sleepy-kart': kartDefault };
+const MORE_GAMES = Object.fromEntries(Object.entries(AUTO_GAMES).map(([id, g]) => [id, g.config]));
 
 export async function onRequestGet({ request, env }) {
   const u = await sessionUser(request, env);
@@ -81,7 +81,7 @@ export async function onRequestPost({ request, env }) {
     stmts.push(env.DB.prepare('INSERT INTO children (id, family_id, display_name, profile_private, label, age) VALUES (?,?,?,?,?,?)')
       .bind('c_' + randomToken(9).replace(/[^A-Za-z0-9]/g, '').slice(0, 10), family, await enc(key, String(k.name).trim().slice(0, 40)), await enc(key, String(k.profile || '').slice(0, 2000) || null), label, Number(k.age) || null));
   }
-  stmts.unshift(env.DB.prepare("INSERT OR IGNORE INTO games (id, title) VALUES ('itsy-big-show', 'Itsy''s Big Show'), ('itsy-sleepy-kart', 'Itsy & Sleepy Kart')"));
+  stmts.unshift(env.DB.prepare("INSERT OR IGNORE INTO games (id, title) VALUES ('itsy-big-show', 'Itsy''s Big Show'), ('itsy-sleepy-kart', 'Itsy & Sleepy Kart'), ('itsy-say-watch', 'Say & Watch')"));
   await env.DB.batch(stmts);
   return json({ ok: true, family, notes });
 }

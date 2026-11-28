@@ -123,3 +123,11 @@ Optional email alert for each new sign-up, through Cloudflare Email Service (fre
 1. Cloudflare → Email Service → Email Routing: turn it on for your domain, and add and verify your own address under Destination addresses.
 2. Create an API token with **Email Sending: Edit**.
 3. Add to the Pages project: `NOTIFY_EMAIL` (your verified address), `CF_EMAIL_TOKEN` (secret), `CF_ACCOUNT_ID`, and optionally `NOTIFY_FROM` (defaults to `beta@<your domain>`).
+
+## Say & Watch (games/itsy-say-watch)
+
+Speech practice with the family's own favourite videos. The pictures can't be tapped; the child asks out loud.
+- The game listens with voice-activity detection, sends a short 16 kHz WAV to `/api/hear`, which transcribes it with Whisper on Workers AI (`[ai]` binding in wrangler.toml). Audio is never stored; the transcript is logged as an `answer` event for the nightly review.
+- Words are matched by sound class (b/p, d/t, g/k, s/z/sh, f/v, l/r/w/y), and a cluster's first consonant may be dropped ("pider" = spider). Each child has a level (1 = first sound, 4 = nearly the word) that rises and falls with their attempts.
+- Parents manage the video list in the dashboard (`/api/videos`); the reviewer may tune the levers but never the list.
+- Families get new games automatically the first time a device or the dashboard asks for them (`lib/games.js`).

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "videos": [],
+  "start_level": 1,
+  "level_up_after": 4,
+  "level_down_after": 3,
+  "model_after_tries": 1,
+  "fallback_after_tries": 4,
+  "watch_seconds": 300,
+  "prompt_every_seconds": 14,
+  "show_words": true
+}

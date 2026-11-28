@@ -143,6 +143,11 @@ async function dashboard(){
   <p style="margin:10px 0 0"><span class="badge">${f.private_mode?'🔒 Private mode: locked with your passphrase':'🔐 Encrypted with your family key'}</span></p>
   <div class="row" style="margin-top:12px"><a class="btn" id="playLink" href="/games/${GAME}/">▶ Play the game here</a></div></div>
  <div class="card"><h2>Your games</h2><p class="hint" style="margin:0 0 10px">Each game learns separately. Pick one to see its suggestions, notes and scorecard.</p><div class="row" id="gameTabs"></div></div>
+ <div class="card" id="vidCard" hidden><h2>Videos for Say &amp; Watch</h2><p>Add the videos your kids watch most. Each one shows as a picture they can't tap: they have to say its word to play it. Pick a short word they can attempt (spider, bus, elmo). Add up to 4 words, separated by commas.</p>
+  <div id="vidList"></div>
+  <h3>Add a video</h3><label for="vUrl">YouTube link</label><input id="vUrl" placeholder="https://www.youtube.com/watch?v=…" inputmode="url">
+  <label for="vWords">Word(s) to say</label><input id="vWords" placeholder="spider, itsy">
+  <div class="row" style="margin-top:10px"><button id="vAdd" class="soft">＋ Add</button><button id="vSave">Save videos</button></div><p class="status" id="vst"></p></div>
  <div class="card"><h2>Suggestions & notes</h2><div id="notes">Loading…</div>
   <div class="row" style="margin-top:12px"><button class="soft" id="review">🔍 Review recent play</button><button class="soft" id="undo">↩ Undo last change</button></div><p class="status" id="nst"></p></div>
  <div class="card"><h2>How it's learning</h2><div id="learn"></div><div class="row" style="margin-top:12px"><button class="soft" id="rethink">🧠 Rethink the playbook now</button></div><p class="status" id="lst"></p></div>
@@ -160,7 +165,7 @@ async function dashboard(){
  if($('#betaList'))fetch('/api/beta',{credentials:'same-origin'}).then(r=>r.json()).then(j=>{if(j.error){$('#betaList').textContent=j.error;return}$('#betaList').innerHTML=`<p><b>${j.count}</b> sign-up${j.count===1?'':'s'}${j.email_ready?'':' · email alerts not set up yet'}</p>`+j.list.map(s=>`<p class="hint">${esc(s.email||'(cannot decrypt)')} · ${new Date(s.at*1000).toLocaleDateString()}</p>`).join('')+(j.count?`<button class="soft" id="cpBeta">Copy all emails</button>`:'');if($('#cpBeta'))$('#cpBeta').onclick=()=>navigator.clipboard.writeText(j.list.map(s=>s.email).filter(Boolean).join(', ')).then(()=>$('#cpBeta').textContent='Copied')}).catch(()=>{$('#betaList').textContent='Could not load.'});
  if($('#invite'))$('#invite').onclick=async()=>{const j=await api('/api/auth/link',{kind:'invite'});$('#inviteOut').innerHTML=`<p>Send this to the family (works once, for 14 days):</p><p class="hint" style="word-break:break-all">${esc(j.url)}</p><button class="soft" id="cp2">Copy link</button>`;$('#cp2').onclick=()=>navigator.clipboard.writeText(j.url).then(()=>$('#cp2').textContent='Copied')};
  $('#delBtn').onclick=async()=>{try{await api('/api/family',{confirm:$('#del').value.trim()},'DELETE');main.innerHTML='<div class="card"><h2>Deleted</h2><p>Everything about your family has been erased.</p></div>'}catch(e){alertIn('#delBtn',e.message)}};
- tabs();notes();
+ tabs();videos().then(notes);
 }
 function alertIn(sel,m){const p=document.createElement('p');p.className='err';p.textContent=m;$(sel).after(p)}
 function unlock(){
@@ -171,6 +176,26 @@ function unlock(){
   catch(e){DEK=DEKKEY=null;st.innerHTML='<span class="err">That passphrase didn\'t work.</span>'}};
  $('#ub').onclick=go;$('#pp').onkeydown=e=>{if(e.key==='Enter')go()};
 }
+let VIDS=[];
+async function videos(){
+ const c=$('#vidCard');if(!c)return;c.hidden=GAME!=='itsy-say-watch';if(c.hidden)return;
+ try{const j=await api('/api/config?game='+GAME);VIDS=(j.config.videos||[]).map(v=>({...v}));drawVids()}catch(e){$('#vidList').innerHTML=`<p class="err">${esc(e.message)}</p>`}
+}
+function drawVids(){
+ $('#vidList').innerHTML=VIDS.length?VIDS.map((v,i)=>`<div class="row" style="margin:8px 0;align-items:center;flex-wrap:nowrap"><img src="https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg" alt="" style="width:96px;border-radius:10px;flex:none"><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.title||v.id)}</b><input data-vw="${i}" value="${esc((v.words||[]).join(', '))}" aria-label="Words to say" style="margin-top:4px"></div><button class="soft" data-vx="${i}" aria-label="Remove">✕</button></div>`).join(''):'<p class="hint">No videos yet.</p>';
+}
+$('#main').addEventListener('input',e=>{const i=e.target.dataset&&e.target.dataset.vw;if(i!=null&&VIDS[+i])VIDS[+i].words=e.target.value.split(',').map(w=>w.trim()).filter(Boolean)});
+$('#main').addEventListener('click',async e=>{
+ const x=e.target.closest('[data-vx]');if(x){VIDS.splice(+x.dataset.vx,1);drawVids();$('#vst').textContent='Removed. Press Save videos to keep the change.';return}
+ if(e.target.id==='vAdd'){const url=$('#vUrl').value.trim(),words=$('#vWords').value.split(',').map(w=>w.trim()).filter(Boolean);
+  if(!url||!words.length){$('#vst').textContent='Add a YouTube link and at least one word.';return}
+  const m=url.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/)||url.match(/^([A-Za-z0-9_-]{11})$/);
+  if(!m){$('#vst').textContent="That doesn't look like a YouTube video link.";return}
+  VIDS.push({id:m[1],words,title:''});$('#vUrl').value='';$('#vWords').value='';drawVids();$('#vst').textContent='Added. Press Save videos when you are done.';return}
+ if(e.target.id==='vSave'){const b=e.target;b.disabled=true;$('#vst').textContent='Saving…';
+  try{const j=await api('/api/videos',{game:GAME,videos:VIDS});VIDS=j.videos;drawVids();$('#vst').textContent=`Saved as version ${j.version}. The kids' devices pick it up next time they open Say & Watch.`;notes()}
+  catch(err){$('#vst').textContent=err.message}b.disabled=false}
+});
 const V={helped:'✅ Helped',hurt:'⚠️ Hurt',mixed:'↔️ Mixed',no_change:'➖ No change',too_early:'⏳ Too early'};
 async function notes(){
  try{const j=await api('/api/notes',{game:GAME,dek:DEK||undefined});
@@ -183,7 +208,7 @@ async function notes(){
    +(j.playbook?`<details><summary>Current playbook (v${j.playbook.version})</summary><div class="pre" style="margin-top:6px">${esc(j.playbook.content)}</div></details>`:'');
  }catch(e){$('#notes').innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
-main.addEventListener('click',async e=>{const t=e.target.closest('[data-game]');if(t){GAME=t.dataset.game;tabs();$('#nst').textContent='';$('#lst').textContent='';$('#notes').textContent='Loading…';return notes()}
+main.addEventListener('click',async e=>{const t=e.target.closest('[data-game]');if(t){GAME=t.dataset.game;tabs();$('#nst').textContent='';$('#lst').textContent='';$('#notes').textContent='Loading…';await videos();return notes()}
  const b=e.target.closest('[data-a]');if(!b)return;b.disabled=true;
  try{await api(`/api/${b.dataset.a}`,{game:GAME,version:+b.dataset.v,kind:b.dataset.kind});$(b.dataset.kind?'#lst':'#nst').textContent=b.dataset.a==='apply'?(b.dataset.kind?'Claude will follow the new playbook from the next review.':`Applied. The kids' devices load version ${b.dataset.v} next time they open the game.`):'Okay, nothing changed.';notes()}
  catch(err){b.disabled=false;$(b.dataset.kind?'#lst':'#nst').textContent=err.message}});
